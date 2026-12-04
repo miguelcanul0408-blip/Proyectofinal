@@ -58,7 +58,7 @@ tab_prediccion, tab_analisis = st.tabs(["🧮 Estimador de Costos (ML)", "📊 P
 # ==========================================
 with tab_prediccion:
     st.header("Simulador de Prima de Seguro Médico")
-    st.write("Ingresa los datos del solicitante para calcular el costo anual estimado utilizando el modelo Gradient Boosting.")
+    st.write("Ingresa los datos del solicitante para calcular automáticamente su IMC y el costo anual estimado mediante Gradient Boosting.")
 
     with st.form("form_estimacion"):
         col_f1, col_f2, col_f3 = st.columns(3)
@@ -68,11 +68,12 @@ with tab_prediccion:
             sex = st.selectbox("Género", options=["female", "male"], format_func=lambda x: "Femenino" if x == "female" else "Masculino")
         
         with col_f2:
-            bmi = st.number_input("Índice de Masa Corporal (IMC)", min_value=10.0, max_value=60.0, value=25.0, step=0.1)
-            children = st.number_input("Cantidad de Hijos / Dependientes", min_value=0, max_value=10, value=0, step=1)
+            peso = st.number_input("Peso (kg)", min_value=30.0, max_value=250.0, value=70.0, step=0.5)
+            estatura_cm = st.number_input("Estatura (cm)", min_value=100, max_value=230, value=170, step=1)
             
         with col_f3:
             smoker = st.selectbox("¿Es Fumador/a?", options=["no", "yes"], format_func=lambda x: "No" if x == "no" else "Sí")
+            children = st.number_input("Cantidad de Hijos / Dependientes", min_value=0, max_value=10, value=0, step=1)
             region = st.selectbox(
                 "Región", 
                 options=["northeast", "northwest", "southeast", "southwest"],
@@ -85,6 +86,20 @@ with tab_prediccion:
         submit = st.form_submit_button("Calcular Costo Estimado", use_container_width=True)
 
     if submit:
+        # Cálculo automático del IMC: peso (kg) / estatura (m)^2
+        estatura_m = estatura_cm / 100.0
+        bmi = round(peso / (estatura_m ** 2), 2)
+
+        # Clasificación rápida del IMC para mostrar en pantalla
+        if bmi < 18.5:
+            cat_imc = "Bajo peso"
+        elif bmi < 25:
+            cat_imc = "Peso normal"
+        elif bmi < 30:
+            cat_imc = "Sobrepeso"
+        else:
+            cat_imc = "Obesidad"
+
         input_data = pd.DataFrame([{
             'age': age,
             'sex': sex,
@@ -99,19 +114,25 @@ with tab_prediccion:
         diferencia = prediccion - promedio_general
 
         st.divider()
-        res_col1, res_col2 = st.columns(2)
+        res_col1, res_col2, res_col3 = st.columns([1.2, 1, 1.5])
         with res_col1:
             st.metric(
                 label="Costo Anual Estimado",
                 value=f"${prediccion:,.2f} USD",
-                delta=f"{diferencia:,.2f} USD respecto al promedio",
+                delta=f"{diferencia:,.2f} USD vs promedio",
                 delta_color="inverse"
             )
         with res_col2:
+            st.metric(
+                label="IMC Calculado",
+                value=f"{bmi}",
+                delta=cat_imc,
+                delta_color="off"
+            )
+        with res_col3:
             st.info(
-                f"**Contexto del perfil:** Un solicitante de {age} años "
-                f"{'fumador' if smoker == 'yes' else 'no fumador'} con un IMC de {bmi} "
-                f"se ubica {'por encima' if diferencia > 0 else 'por debajo'} del costo medio del dataset (${promedio_general:,.2f} USD)."
+                f"**Perfil evaluado:** Solicitante de {age} años ({peso} kg, {estatura_cm} cm), "
+                f"{'fumador' if smoker == 'yes' else 'no fumador'}, con un IMC de **{bmi} ({cat_imc})**."
             )
 
     with st.expander("Ver comparación de modelos entrenados (Etapa 3)"):
