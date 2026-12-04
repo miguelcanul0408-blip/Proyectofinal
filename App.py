@@ -2,8 +2,10 @@ import streamlit as st
 import pandas as pd
 import matplotlib.pyplot as plt
 import seaborn as sns
-import joblib
-from sklearn.ensemble import RandomForestRegressor
+from sklearn.compose import ColumnTransformer
+from sklearn.preprocessing import StandardScaler, OneHotEncoder
+from sklearn.pipeline import Pipeline
+from sklearn.ensemble import RandomForestRegressor, GradientBoostingRegressor
 
 # Configuración de la página
 st.set_page_config(page_title="Estimador y Análisis de Seguros Médicos", layout="wide")
@@ -11,7 +13,7 @@ st.set_page_config(page_title="Estimador y Análisis de Seguros Médicos", layou
 st.title("🏥 Análisis y Estimador de Costos de Seguros Médicos")
 st.markdown("Explora los factores que influyen en las pólizas médicas y estima costos personalizados mediante Machine Learning.")
 
-# Cargar datos, métricas y modelo
+# Cargar datos y métricas
 @st.cache_data
 def load_data():
     return pd.read_excel('insurance_clean.xlsx')
@@ -20,13 +22,28 @@ def load_data():
 def load_metrics():
     return pd.read_csv('metricas_modelos.csv')
 
+# Entrenar y guardar en caché el mejor modelo (Gradient Boosting)
 @st.cache_resource
-def load_model():
-    return joblib.load('modelo_seguros.pkl')
+def get_trained_model(df):
+    X = df.drop(columns=['charges'])
+    y = df['charges']
+    
+    preprocessor = ColumnTransformer(transformers=[
+        ('num', StandardScaler(), ['age', 'bmi', 'children']),
+        ('cat', OneHotEncoder(drop='first', handle_unknown='ignore'), ['sex', 'smoker', 'region'])
+    ])
+    
+    pipeline = Pipeline(steps=[
+        ('preprocessor', preprocessor),
+        ('regressor', GradientBoostingRegressor(random_state=42))
+    ])
+    
+    pipeline.fit(X, y)
+    return pipeline
 
 try:
     df = load_data()
-    model = load_model()
+    model = get_trained_model(df)
     df_metrics = load_metrics()
     st.sidebar.success("¡Datos y modelo cargados correctamente!")
 except Exception as e:
@@ -104,12 +121,10 @@ with tab_prediccion:
 # PESTAÑA 2: PANEL DE INDICADORES (TU EDA)
 # ==========================================
 with tab_analisis:
-    # Sidebar para filtros interactivos
     st.sidebar.header("Filtros de Datos")
     regiones = st.sidebar.multiselect("Selecciona Regiones:", options=df['region'].unique(), default=df['region'].unique())
     fumador_opcion = st.sidebar.multiselect("¿Es Fumador/a?", options=df['smoker'].unique(), default=df['smoker'].unique())
 
-    # Filtrar DataFrame
     df_filtered = df[(df['region'].isin(regiones)) & (df['smoker'].isin(fumador_opcion))]
 
     if df_filtered.empty:
